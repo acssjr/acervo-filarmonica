@@ -97,6 +97,7 @@ jest.unstable_mockModule('@hooks/useSheetDownload', () => ({
     handleConfirmDownload: jest.fn(),
     handleCancelDownload: jest.fn(),
     closePartePicker: jest.fn(),
+    openPdfBlobInViewer: jest.fn(),
     closePdfViewer: jest.fn(),
     // Funcoes de compartilhamento/impressao/visualizacao
     handlePrintInstrument: jest.fn(),
@@ -104,11 +105,17 @@ jest.unstable_mockModule('@hooks/useSheetDownload', () => ({
     handleShareInstrument: jest.fn(),
     canShareFiles: jest.fn(() => false)
   }),
-  // Exporta funcao auxiliar usada pelo SheetDetailModal
+  // Exporta funcoes auxiliares usadas por SheetDetailModal e PrintPartsModal
   findParteExata: jest.fn((instrumento, partes) => {
-    if (!partes || partes.length === 0) return null;
-    return partes.find(p => p.instrumento === instrumento) || partes[0];
-  })
+    if (!partes || partes.length === 0) return undefined;
+    return partes.find(p => p.instrumento.toLowerCase() === String(instrumento).toLowerCase());
+  }),
+  findPartesCorrespondentes: jest.fn((instrumento, partes) => {
+    if (!instrumento || !partes || partes.length === 0) return [];
+    const base = String(instrumento).toLowerCase().split(' ')[0];
+    return partes.filter(p => p.instrumento.toLowerCase().includes(base));
+  }),
+  getParteTrackingEventType: jest.fn(() => 'download_parte')
 }));
 
 // Mock do PDFViewerModal (evita erro DOMMatrix do pdfjs-dist no Jest)
@@ -439,6 +446,33 @@ describe('SheetDetailModal', () => {
       expect(screen.queryByRole('dialog', { name: /como deseja enviar/i })).not.toBeInTheDocument();
       expect(screen.getByRole('dialog', { name: 'Dobrado Teste' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /compartilhar partitura/i })).toHaveFocus();
+      expect(mockSetSelectedSheet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Fluxo de Impressao', () => {
+    test('botao Imprimir abre opcoes entre meu instrumento e partes selecionadas', async () => {
+      const user = userEvent.setup();
+      mockSelectedSheet = createMockSheet();
+      server.use(http.get('*/api/partituras/:id/partes', () => HttpResponse.json([
+        { id: 10, instrumento: 'Grade' },
+        { id: 11, instrumento: 'Flauta' },
+        { id: 12, instrumento: 'Trompete Bb 1' }
+      ])));
+      renderModal();
+
+      const printButton = await screen.findByRole('button', { name: /imprimir partitura/i });
+      await waitFor(() => expect(printButton).toBeEnabled());
+      await user.click(printButton);
+
+      expect(screen.getByRole('dialog', { name: /imprimir partitura/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /meu instrumento \(trompete bb\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /selecionar partes/i })).toBeInTheDocument();
+
+      // Escape fecha apenas o modal de impressao e mantem SheetDetailModal aberto
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: /imprimir partitura/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Dobrado Teste' })).toBeInTheDocument();
       expect(mockSetSelectedSheet).not.toHaveBeenCalled();
     });
   });

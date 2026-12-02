@@ -10,6 +10,7 @@ import { useData } from '@contexts/DataContext';
 import { API } from '@services/api';
 import Storage from '@services/storage';
 import { createRepertoireTracker } from '@utils/analyticsTracking';
+import { triggerPdfPrint } from '@utils/printPdf';
 import { Icons } from '@constants/icons';
 import Header from '@components/common/Header';
 import EmptyState from '@components/common/EmptyState';
@@ -952,13 +953,7 @@ const RepertorioScreen = () => {
       const blobUrl = URL.createObjectURL(blob);
 
       if (isPrint) {
-        // Abrir em nova janela para impressão
-        const printWindow = window.open(blobUrl, '_blank');
-        if (printWindow) {
-          printWindow.onload = () => {
-            printWindow.print();
-          };
-        }
+        triggerPdfPrint(blobUrl);
         showToast('Abrindo impressão...');
       } else {
         // Download normal
