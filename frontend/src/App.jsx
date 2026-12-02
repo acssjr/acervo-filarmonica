@@ -42,6 +42,7 @@ const ProfileScreen = lazy(() => import('@screens/ProfileScreen'));
 const AdminApp = lazy(() => import('@screens/admin').then(m => ({ default: m.AdminApp })));
 const EnsaiosScreen = lazy(() => import('@screens/EnsaiosScreen'));
 const GreetingPreviewScreen = lazy(() => import('@screens/GreetingPreviewScreen'));
+const InstitutionalScreen = lazy(() => import('@screens/InstitutionalScreen'));
 
 // Prefetch de telas secundárias em background
 const prefetchScreens = () => {
@@ -258,6 +259,7 @@ const AppContent = () => {
   const { user } = useAuth();
   const location = useLocation();
   const { toast, clearToast, setSelectedSheet } = useUI();
+  const isInstitutionalRoute = location.pathname === '/sobre' || location.pathname === '/institucional';
 
   useEffect(() => {
     if (!user) setSelectedSheet(null);
@@ -275,6 +277,18 @@ const AppContent = () => {
       <Routes>
         {/* Rota de Login */}
         <Route path="/login" element={<LoginRoute />} />
+
+        {/* Página institucional pública */}
+        <Route path="/sobre" element={
+          <Suspense fallback={<PageLoader />}>
+            <InstitutionalScreen />
+          </Suspense>
+        } />
+        <Route path="/institucional" element={
+          <Suspense fallback={<PageLoader />}>
+            <InstitutionalScreen />
+          </Suspense>
+        } />
 
         {/* Rotas Admin */}
         <Route path="/admin" element={
@@ -400,20 +414,24 @@ const AppContent = () => {
       </Routes>
 
       {/* Modals (globais) */}
-      {user && location.pathname !== '/login' && <SheetDetailModal />}
-      <NotificationsPanel />
-      <ShareCartModal />
+      {!isInstitutionalRoute && (
+        <>
+          {user && location.pathname !== '/login' && <SheetDetailModal />}
+          <NotificationsPanel />
+          <ShareCartModal />
 
-      {/* FAB do carrinho de compartilhamento */}
-      <ShareCartFAB />
+          {/* FAB do carrinho de compartilhamento */}
+          <ShareCartFAB />
 
-      {/* Notificação de atualização */}
-      <UpdateNotification />
+          {/* Notificação de atualização */}
+          <UpdateNotification />
+        </>
+      )}
 
       {toast ? <Toast message={toast.message} type={toast.type} instrument={toast.instrument} onClose={clearToast} /> : null}
 
       {/* User Walkthrough - DEVE ser o ultimo para ficar acima de tudo */}
-      <GlobalUserWalkthrough />
+      {!isInstitutionalRoute && <GlobalUserWalkthrough />}
     </>
   );
 };
