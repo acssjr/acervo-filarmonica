@@ -6,6 +6,7 @@ import { useState, useCallback } from 'react';
 import { API_BASE_URL } from '@constants/api';
 import { API } from '@services/api';
 import { Storage } from '@services/storage';
+import { triggerPdfPrint } from '@utils/printPdf';
 
 /**
  * Salva um blob como arquivo para download
@@ -340,12 +341,7 @@ export const useSheetDownload = ({ showToast, selectedSheet, partes = [] }) => {
       if (response.ok) {
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
-        const printWindow = window.open(blobUrl, '_blank');
-        if (printWindow) {
-          printWindow.onload = () => {
-            printWindow.print();
-          };
-        }
+        triggerPdfPrint(blobUrl);
         showToast('Abrindo impressão...');
       } else {
         const error = await response.json().catch(() => ({}));
@@ -423,6 +419,24 @@ export const useSheetDownload = ({ showToast, selectedSheet, partes = [] }) => {
 
     setDownloading(false);
   }, [downloading, selectedSheet, showToast]);
+
+  /**
+   * Abre um Blob URL ja montado (ex.: PDF unico de multiplas partes) no visualizador embutido
+   */
+  const openPdfBlobInViewer = useCallback(({ blobUrl, title, instrument }) => {
+    if (!blobUrl) return;
+    setPdfViewer((prev) => {
+      if (prev.url) {
+        URL.revokeObjectURL(prev.url);
+      }
+      return {
+        isOpen: true,
+        url: blobUrl,
+        title: title || selectedSheet?.title || 'Partitura',
+        instrument: instrument || ''
+      };
+    });
+  }, [selectedSheet?.title]);
 
   /**
    * Fecha o visualizador de PDF embutido
@@ -558,6 +572,7 @@ export const useSheetDownload = ({ showToast, selectedSheet, partes = [] }) => {
     handlePrintInstrument,
     viewParte,
     handleViewInstrument,
+    openPdfBlobInViewer,
     closePdfViewer,
     shareParte,
     handleShareInstrument,

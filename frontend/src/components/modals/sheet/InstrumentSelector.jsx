@@ -62,10 +62,21 @@ const InstrumentSelector = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ width: '16px', height: '16px' }}>
+          <div style={{ width: '16px', height: '16px', color: 'var(--icon-accent-fg)' }}>
             <Icons.Music />
           </div>
           <span>{isMaestro ? 'Escolher Parte' : 'Outro Instrumento'}</span>
+          <span style={{
+            fontSize: '11px',
+            fontWeight: '700',
+            padding: '1px 7px',
+            borderRadius: '999px',
+            background: 'var(--bg-card-hover)',
+            color: 'var(--text-secondary)',
+            fontVariantNumeric: 'tabular-nums'
+          }}>
+            {instruments.length}
+          </span>
         </div>
         <div style={{
           width: '16px',
@@ -155,11 +166,12 @@ const InstrumentSelector = ({
                   )}
                 </button>
 
-                {/* Botoes de acao - compactos */}
-                <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                {/* Botoes de acao - compactos e coesos */}
+                <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                   {/* Visualizar (Olho) - Disponível em PC e Mobile */}
                   {onViewInstrument && (
                     <button
+                      type="button"
                       onClick={() => onViewInstrument(instrument)}
                       disabled={downloading}
                       aria-label={`Visualizar ${instrument}`}
@@ -167,18 +179,20 @@ const InstrumentSelector = ({
                       className="action-btn"
                       style={{
                         ...actionButtonStyle,
-                        background: 'rgba(52, 152, 219, 0.12)',
-                        color: '#3498db',
-                        transition: 'all 0.15s ease'
+                        background: 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-secondary)',
+                        transition: 'border-color 0.15s ease, color 0.15s ease'
                       }}
                     >
                       <div style={{ width: '13px', height: '13px' }}><Icons.Eye /></div>
                     </button>
                   )}
 
-                  {/* Imprimir - Apenas PC (isMobile === false) */}
+                  {/* Imprimir - Apenas quando fornecido explicitamente */}
                   {!isMobile && onPrintInstrument && (
                     <button
+                      type="button"
                       onClick={() => onPrintInstrument(instrument)}
                       disabled={downloading}
                       aria-label={`Imprimir ${instrument}`}
@@ -186,9 +200,10 @@ const InstrumentSelector = ({
                       className="action-btn"
                       style={{
                         ...actionButtonStyle,
-                        background: 'rgba(30, 132, 73, 0.12)',
-                        color: '#1e8449',
-                        transition: 'all 0.15s ease'
+                        background: 'rgba(212, 175, 55, 0.14)',
+                        border: '1px solid rgba(170, 140, 44, 0.35)',
+                        color: 'var(--accent-dark)',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease'
                       }}
                     >
                       <div style={{ width: '13px', height: '13px' }}><Icons.Printer /></div>
@@ -198,6 +213,7 @@ const InstrumentSelector = ({
                   {/* Compartilhar individual */}
                   {canShare && onShareInstrument && (
                     <button
+                      type="button"
                       onClick={() => onShareInstrument(instrument)}
                       disabled={downloading}
                       aria-label={`Enviar ${instrument}`}
@@ -205,9 +221,10 @@ const InstrumentSelector = ({
                       className="action-btn"
                       style={{
                         ...actionButtonStyle,
-                        background: 'rgba(25, 127, 58, 0.12)',
-                        color: '#197f3a',
-                        transition: 'all 0.15s ease'
+                        background: 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-secondary)',
+                        transition: 'border-color 0.15s ease, color 0.15s ease'
                       }}
                     >
                       <div style={{ width: '13px', height: '13px' }}><Icons.Share /></div>
@@ -217,6 +234,7 @@ const InstrumentSelector = ({
                   {/* Adicionar/Remover do carrinho (para envio em lote) */}
                   {onAddToCart && (
                     <button
+                      type="button"
                       onClick={() => {
                         if (isInCart && onRemoveFromCart) {
                           const cartItem = shareCart.find(item => item.instrument === instrument);
@@ -231,9 +249,10 @@ const InstrumentSelector = ({
                       className="action-btn"
                       style={{
                         ...actionButtonStyle,
-                        background: isInCart ? 'rgba(39, 174, 96, 0.2)' : 'rgba(155, 89, 182, 0.12)',
-                        color: isInCart ? '#27ae60' : '#9b59b6',
-                        transition: 'all 0.15s ease'
+                        background: isInCart ? 'rgba(212, 175, 55, 0.18)' : 'var(--bg-card)',
+                        border: isInCart ? '1px solid rgba(170, 140, 44, 0.5)' : '1px solid var(--border)',
+                        color: isInCart ? 'var(--accent-dark)' : 'var(--text-secondary)',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease'
                       }}
                     >
                       <div style={{ width: '13px', height: '13px' }}>

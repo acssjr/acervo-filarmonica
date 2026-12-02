@@ -16,8 +16,9 @@ import CategoryIcon from '@components/common/CategoryIcon';
 import { useMediaQuery } from '@hooks/useMediaQuery';
 import { useSheetDownload, findParteExata } from '@hooks/useSheetDownload';
 import { shareSheetLink } from '@utils/sheetShare';
-import { PartePicker, DownloadConfirm, InstrumentSelector, ShareOptions } from './sheet';
+import { PartePicker, DownloadConfirm, InstrumentSelector, ShareOptions, PrintPartsModal } from './sheet';
 import SheetAudioPlayer from './SheetAudioPlayer';
+import './SheetDetailModal.css';
 
 const PDFViewerModal = lazy(() => import('./PDFViewerModal'));
 const emptyParts = [];
@@ -33,7 +34,10 @@ const SheetDetailModal = () => {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [showInstrumentPicker, setShowInstrumentPicker] = useState(false);
   const [showShareOptions, setShowShareOptions] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const showShareOptionsRef = useRef(false);
+  const showPrintModalRef = useRef(false);
+  const pdfViewerOpenRef = useRef(false);
   const [partsResult, setPartsResult] = useState(null);
   const [mediaDetails, setMediaDetails] = useState(null);
   const selectedSheetId = selectedSheet?.id;
@@ -76,6 +80,14 @@ const SheetDetailModal = () => {
   useEffect(() => {
     showShareOptionsRef.current = showShareOptions;
   }, [showShareOptions]);
+
+  useEffect(() => {
+    showPrintModalRef.current = showPrintModal;
+  }, [showPrintModal]);
+
+  useEffect(() => {
+    pdfViewerOpenRef.current = Boolean(download.pdfViewer?.isOpen);
+  }, [download.pdfViewer?.isOpen]);
 
   // Handler para adicionar parte ao carrinho de compartilhamento
   const handleAddToCart = useCallback((instrument) => {
@@ -138,7 +150,12 @@ const SheetDetailModal = () => {
 
       // Handler para Escape
       const handleKeyDown = (e) => {
-        if (e.key === 'Escape' && !showShareOptionsRef.current) {
+        if (
+          e.key === 'Escape' &&
+          !showShareOptionsRef.current &&
+          !showPrintModalRef.current &&
+          !pdfViewerOpenRef.current
+        ) {
           handleClose();
         }
       };
@@ -166,6 +183,7 @@ const SheetDetailModal = () => {
     let cancelled = false;
     setShowInstrumentPicker(false);
     setShowShareOptions(false);
+    setShowPrintModal(false);
     download.handleCancelDownload();
 
     API.trackEvent({
@@ -288,6 +306,18 @@ const SheetDetailModal = () => {
             onSendCopy={handleSendCopy}
             onShareLink={handleShareLink}
             copyDisabled={!download.canShareFiles() || download.downloading || loadingPartes || (isMaestro && !hasGrade)}
+          />
+
+          <PrintPartsModal
+            isOpen={showPrintModal}
+            isPreviewOpen={Boolean(download.pdfViewer?.isOpen)}
+            sheet={selectedSheet}
+            partes={partes}
+            userInstrument={userInstrument}
+            isMaestro={isMaestro}
+            onClose={() => setShowPrintModal(false)}
+            onPreviewPdf={download.openPdfBlobInViewer}
+            showToast={showToast}
           />
 
           {/* Visualizador de PDF embutido */}
@@ -497,173 +527,101 @@ const SheetDetailModal = () => {
                   )}
                 </div>
 
-              {/* Opções de Download / Ações Rápidas */}
-              <div style={{ marginBottom: '14px' }}>
-                <p style={{
-                  fontSize: '10px',
-                  color: 'var(--text-muted)',
-                  marginBottom: '8px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                  fontWeight: '600'
-                }}>Ações para {isMaestro ? 'Grade' : userInstrument}</p>
-
-                {/* Botões de Ação Rápida (Visualizar / Imprimir) */}
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                  <button
-                    onClick={() => download.handleViewInstrument(isMaestro ? 'Grade' : userInstrument)}
-                    disabled={download.downloading || loadingPartes || (isMaestro && !hasGrade)}
-                    style={{
-                      flex: 1,
-                      padding: '10px',
-                      borderRadius: '10px',
-                      background: 'rgba(52, 152, 219, 0.1)',
-                      border: '1.5px solid rgba(52, 152, 219, 0.3)',
-                      color: '#3498db',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: (isMaestro && !hasGrade) || download.downloading || loadingPartes ? 'not-allowed' : 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <div style={{ width: '14px', height: '14px' }}><Icons.Eye /></div>
-                    Visualizar
-                  </button>
-
-                  <button
-                    onClick={() => download.handlePrintInstrument(isMaestro ? 'Grade' : userInstrument)}
-                    disabled={download.downloading || loadingPartes || (isMaestro && !hasGrade)}
-                    style={{
-                      flex: 1,
-                      padding: '10px',
-                      borderRadius: '10px',
-                      background: 'rgba(46, 204, 113, 0.1)',
-                      border: '1.5px solid rgba(46, 204, 113, 0.3)',
-                      color: '#2ecc71',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: (isMaestro && !hasGrade) || download.downloading || loadingPartes ? 'not-allowed' : 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <div style={{ width: '14px', height: '14px' }}><Icons.Printer /></div>
-                    Imprimir
-                  </button>
-                </div>
-
-                {/* Botão Baixar - Meu Instrumento */}
+              {/* Opções de Download, Visualização e Impressão */}
+              <div className="sheet-actions-group">
+                {/* Ação Principal: Baixar Meu Instrumento / Grade */}
                 <button
+                  type="button"
                   data-walkthrough="quick-download"
                   onClick={() => download.handleSelectInstrument(isMaestro ? 'Grade' : userInstrument)}
                   aria-label={isMaestro ? 'Baixar grade' : `Baixar partitura para ${userInstrument}`}
                   disabled={loadingPartes || download.downloading || (isMaestro && !hasGrade)}
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: (loadingPartes || download.downloading || (isMaestro && !hasGrade)) ? 'var(--bg-secondary)' : 'linear-gradient(145deg, #722F37 0%, #5C1A1B 100%)',
-                    border: 'none',
-                    color: (loadingPartes || download.downloading || (isMaestro && !hasGrade)) ? 'var(--text-muted)' : '#F4E4BC',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    cursor: (isMaestro && !hasGrade) ? 'not-allowed' : ((loadingPartes || download.downloading) ? 'wait' : 'pointer'),
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: '12px',
-                    boxShadow: (loadingPartes || download.downloading || (isMaestro && !hasGrade)) ? 'none' : '0 4px 12px rgba(114, 47, 55, 0.3)'
-                  }}
+                  className="sheet-action-primary"
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '16px', height: '16px' }}><Icons.Download /></div>
+                  <span className="sheet-action-primary-label">
+                    <span className="sheet-action-icon"><Icons.Download /></span>
                     <span>{loadingPartes ? 'Carregando...' : (isMaestro ? 'Baixar Grade' : 'Meu Instrumento')}</span>
-                  </div>
-                  <span style={{
-                    background: 'rgba(244, 228, 188, 0.2)',
-                    padding: '3px 8px',
-                    borderRadius: '5px',
-                    fontSize: '10px',
-                    fontWeight: '700'
-                  }}>{isMaestro ? 'Grade' : userInstrument}</span>
+                  </span>
+                  <span className="sheet-action-primary-badge">
+                    {isMaestro ? 'Grade' : userInstrument}
+                  </span>
                 </button>
 
-                {/* Seletor de Outros Instrumentos */}
-                {currentParts?.failed && <p role="status">Não foi possível carregar as partes desta obra.</p>}
-                {availableInstruments.length > 0 && (
-                <div data-walkthrough="instrument-selector">
-                  <InstrumentSelector
-                    isOpen={showInstrumentPicker}
-                    instruments={availableInstruments}
-                    userInstrument={userInstrument}
-                    isMaestro={isMaestro}
-                    downloading={download.downloading}
-                    canShare={download.canShareFiles()}
-                    shareCart={shareCart.filter(item => item.sheetId === selectedSheet.id)}
-                    onToggle={() => setShowInstrumentPicker(!showInstrumentPicker)}
-                    onSelectInstrument={download.handleSelectParteEspecifica}
-                    onPrintInstrument={download.handlePrintInstrument}
-                    onViewInstrument={download.handleViewInstrument}
-                    onShareInstrument={download.handleShareInstrument}
-                    onAddToCart={handleAddToCart}
-                    onRemoveFromCart={removeFromShareCart}
-                  />
+                {/* Ações Rápidas: Visualizar e Imprimir (Meu Instrumento / Partes / Todas) */}
+                <div className="sheet-actions-row">
+                  <button
+                    type="button"
+                    onClick={() => download.handleViewInstrument(isMaestro ? 'Grade' : userInstrument)}
+                    disabled={download.downloading || loadingPartes || (isMaestro && !hasGrade)}
+                    className="sheet-action-btn"
+                  >
+                    <span className="sheet-action-icon"><Icons.Eye /></span>
+                    <span>Visualizar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintModal(true)}
+                    disabled={download.downloading || loadingPartes || partes.length === 0}
+                    aria-label="Imprimir partitura"
+                    className="sheet-action-btn sheet-action-btn--print"
+                  >
+                    <span className="sheet-action-icon"><Icons.Printer /></span>
+                    <span>Imprimir</span>
+                    {partes.length > 1 && (
+                      <span className="sheet-action-count-pill">{partes.length}</span>
+                    )}
+                  </button>
                 </div>
+
+                {/* Seletor de Outros Instrumentos */}
+                {currentParts?.failed && (
+                  <p role="status" className="sheet-parts-error">
+                    Não foi possível carregar as partes desta obra.
+                  </p>
+                )}
+                {availableInstruments.length > 0 && (
+                  <div data-walkthrough="instrument-selector">
+                    <InstrumentSelector
+                      isOpen={showInstrumentPicker}
+                      instruments={availableInstruments}
+                      userInstrument={userInstrument}
+                      isMaestro={isMaestro}
+                      downloading={download.downloading}
+                      canShare={download.canShareFiles()}
+                      shareCart={shareCart.filter(item => item.sheetId === selectedSheet.id)}
+                      onToggle={() => setShowInstrumentPicker(!showInstrumentPicker)}
+                      onSelectInstrument={download.handleSelectParteEspecifica}
+                      onViewInstrument={download.handleViewInstrument}
+                      onShareInstrument={download.handleShareInstrument}
+                      onAddToCart={handleAddToCart}
+                      onRemoveFromCart={removeFromShareCart}
+                    />
+                  </div>
                 )}
               </div>
 
-              {/* Botoes Adicionais */}
-              <div data-walkthrough="sheet-options" style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    onClick={() => setShowShareOptions(true)}
-                    aria-label="Compartilhar partitura"
-                    style={{
-                      flex: 1,
-                      padding: '10px',
-                      borderRadius: '10px',
-                      background: 'rgba(37, 211, 102, 0.1)',
-                      border: '1.5px solid rgba(37, 211, 102, 0.3)',
-                      color: '#25D366',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <div style={{ width: '14px', height: '14px' }}><Icons.Share /></div>
-                    Enviar
-                  </button>
+              {/* Ações Secundárias (Enviar / Favoritar) */}
+              <div data-walkthrough="sheet-options" className="sheet-actions-row">
+                <button
+                  type="button"
+                  onClick={() => setShowShareOptions(true)}
+                  aria-label="Compartilhar partitura"
+                  className="sheet-action-btn"
+                >
+                  <span className="sheet-action-icon"><Icons.Share /></span>
+                  <span>Enviar</span>
+                </button>
 
                 <button
+                  type="button"
                   onClick={() => toggleFavorite(selectedSheet.id)}
                   aria-pressed={isFavorite}
-                  aria-label={isFavorite ? `Remover dos favoritos` : `Adicionar aos favoritos`}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    borderRadius: '10px',
-                    background: isFavorite ? 'rgba(232,90,79,0.1)' : 'transparent',
-                    border: isFavorite ? '1.5px solid var(--primary)' : '1.5px solid var(--border)',
-                    color: isFavorite ? 'var(--primary)' : 'var(--text-muted)',
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
+                  aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                  className={`sheet-action-btn${isFavorite ? ' sheet-action-btn--fav-active' : ''}`}
                 >
-                  <div style={{ width: '14px', height: '14px' }}><Icons.Heart filled={isFavorite} /></div>
-                  {isFavorite ? 'Favorito' : 'Favoritar'}
+                  <span className="sheet-action-icon"><Icons.Heart filled={isFavorite} /></span>
+                  <span>{isFavorite ? 'Favorito' : 'Favoritar'}</span>
                 </button>
               </div>
             </div>
