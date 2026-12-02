@@ -74,6 +74,7 @@ const SheetDetailModal = () => {
     hasAudio: currentMedia?.has_audio ?? selectedSheet.hasAudio,
     audioName: currentMedia ? currentMedia.audio_name : selectedSheet.audioName,
     audioMime: currentMedia ? currentMedia.audio_mime : selectedSheet.audioMime,
+    audioSize: currentMedia ? currentMedia.audio_size : selectedSheet.audioSize,
     youtubeUrl: currentMedia && 'youtube_url' in currentMedia ? currentMedia.youtube_url : selectedSheet.youtubeUrl
   } : null;
 
@@ -509,7 +510,7 @@ const SheetDetailModal = () => {
               </div>}
 
                 <div>
-                  {audioSheet.hasAudio ? <SheetAudioPlayer key={selectedSheet.id} sheet={audioSheet} summary={downloadSummary} /> : (
+                  {audioSheet.hasAudio ? <SheetAudioPlayer key={selectedSheet.id} sheet={audioSheet} summary={downloadSummary} showToast={showToast} /> : (
                     <section className="sheet-audio" aria-label="Áudio da partitura">
                       <div className="sheet-audio-summary">
                         {downloadSummary}

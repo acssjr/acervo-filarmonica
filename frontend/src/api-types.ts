@@ -2612,6 +2612,8 @@ export interface operations {
             query: {
                 exp: number;
                 sig: string;
+                /** @description Quando igual a 1, inclui Content-Disposition attachment para download */
+                download?: "1";
             };
             header?: never;
             path: {
@@ -2649,6 +2651,8 @@ export interface operations {
             query: {
                 exp: number;
                 sig: string;
+                /** @description Quando igual a 1, inclui Content-Disposition attachment para download */
+                download?: "1";
             };
             header?: never;
             path: {

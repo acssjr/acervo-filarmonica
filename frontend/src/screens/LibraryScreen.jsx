@@ -4,19 +4,20 @@
 // Categorias carregadas da API via DataContext
 // Otimizado: usa Set para O(1) lookups de favoritos
 
-import { useMemo, useEffect, useCallback, useState } from 'react';
+import { useMemo, useEffect, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Download, LoaderCircle } from 'lucide-react';
 import { useAuth } from '@contexts/AuthContext';
 import { useData } from '@contexts/DataContext';
 import { useUI } from '@contexts/UIContext';
 import { Icons } from '@constants/icons';
+import { downloadSheetAudio, formatAudioMeta } from '@utils/audioDownload';
 import Header from '@components/common/Header';
 import IconButton from '@components/common/IconButton';
 import EmptyState from '@components/common/EmptyState';
 import CategoryCard from '@components/music/CategoryCard';
 import FileCard from '@components/music/FileCard';
-
-
+import './LibraryScreen.css';
 
 const LibraryScreen = ({ categoryFromUrl, sheetIdFromUrl }) => {
   const navigate = useNavigate();
@@ -28,15 +29,60 @@ const LibraryScreen = ({ categoryFromUrl, sheetIdFromUrl }) => {
     selectedComposer, setSelectedComposer,
     favoritesSet, toggleFavorite
   } = useData();
-  const { setSelectedSheet } = useUI();
+  const { setSelectedSheet, showToast } = useUI();
   const [audioTab, setAudioTab] = useState(false);
   const [audioQuery, setAudioQuery] = useState('');
+  const [downloadingAudios, setDownloadingAudios] = useState({});
+  const downloadControllersRef = useRef(new Map());
+
+  useEffect(() => {
+    const controllers = downloadControllersRef.current;
+    return () => {
+      for (const controller of controllers.values()) {
+        controller.abort();
+      }
+      controllers.clear();
+    };
+  }, []);
 
   const audioSheets = useMemo(() => sheets.filter(sheet => {
     if (!sheet.hasAudio && !sheet.youtubeUrl) return false;
     const query = audioQuery.trim().toLocaleLowerCase('pt-BR');
     return !query || `${sheet.title} ${sheet.composer}`.toLocaleLowerCase('pt-BR').includes(query);
   }), [sheets, audioQuery]);
+
+  const handleDownloadAudio = useCallback(async (sheet) => {
+    const key = String(sheet.id);
+    if (downloadControllersRef.current.has(key)) return;
+
+    const controller = new AbortController();
+    downloadControllersRef.current.set(key, controller);
+    setDownloadingAudios(prev => ({ ...prev, [key]: { percent: null } }));
+
+    try {
+      await downloadSheetAudio(sheet, {
+        onProgress: ({ percent }) => {
+          if (downloadControllersRef.current.get(key) !== controller) return;
+          setDownloadingAudios(prev => (prev[key] ? { ...prev, [key]: { percent } } : prev));
+        },
+        signal: controller.signal
+      });
+      showToast?.('Download do áudio iniciado!');
+    } catch (caught) {
+      if (caught?.name === 'AbortError') return;
+      showToast?.(caught?.message || 'Não foi possível baixar o áudio', 'error');
+    } finally {
+      if (downloadControllersRef.current.get(key) === controller) {
+        downloadControllersRef.current.delete(key);
+        setDownloadingAudios(prev => {
+          if (!prev[key]) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }
+    }
+  }, [showToast]);
 
   // Sincroniza categoria da URL com o estado
   useEffect(() => {
@@ -132,25 +178,72 @@ const LibraryScreen = ({ categoryFromUrl, sheetIdFromUrl }) => {
       />
 
       {!selectedCategory && !selectedComposer && (
-        <div role="tablist" aria-label="Seções do acervo" style={{ display: 'flex', gap: 18, margin: '0 20px 18px', borderBottom: '1px solid var(--border)' }}>
-          <button type="button" role="tab" aria-selected={!audioTab} onClick={() => setAudioTab(false)} style={{ minHeight: 44, border: 0, borderBottom: !audioTab ? '3px solid var(--accent)' : '3px solid transparent', background: 'none', color: !audioTab ? 'var(--text-primary)' : 'var(--text-muted)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Partituras</button>
-          <button type="button" role="tab" aria-selected={audioTab} onClick={() => setAudioTab(true)} style={{ minHeight: 44, border: 0, borderBottom: audioTab ? '3px solid var(--accent)' : '3px solid transparent', background: 'none', color: audioTab ? 'var(--text-primary)' : 'var(--text-muted)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Áudios das músicas</button>
+        <div role="tablist" aria-label="Seções do acervo" className="library-tabs">
+          <button type="button" role="tab" aria-selected={!audioTab} onClick={() => setAudioTab(false)} className="library-tab">Partituras</button>
+          <button type="button" role="tab" aria-selected={audioTab} onClick={() => setAudioTab(true)} className="library-tab">Áudios das músicas</button>
         </div>
       )}
 
       {!selectedCategory && !selectedComposer && audioTab ? (
-        <div style={{ padding: '0 20px 24px' }} role="tabpanel" aria-label="Áudios das músicas">
+        <div className="library-audio-panel" role="tabpanel" aria-label="Áudios das músicas">
           <label htmlFor="audio-sheet-search" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)' }}>Buscar música ou compositor</label>
-          <input id="audio-sheet-search" type="search" value={audioQuery} onChange={event => setAudioQuery(event.target.value)} placeholder="Buscar música ou compositor" style={{ width: '100%', minHeight: 44, marginBottom: 14, padding: '10px 13px', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', color: 'var(--text-primary)', fontSize: 13 }} />
+          <input
+            id="audio-sheet-search"
+            type="search"
+            value={audioQuery}
+            onChange={event => setAudioQuery(event.target.value)}
+            placeholder="Buscar música ou compositor"
+            className="library-audio-search"
+          />
           {audioSheets.length === 0 ? <EmptyState icon={Icons.Folder} title="Nenhuma música com áudio encontrada" /> : (
-            <div style={{ display: 'grid', gap: 9 }}>
-              {audioSheets.map(sheet => (
-                <button key={sheet.id} type="button" onClick={() => setSelectedSheet(sheet)} aria-label={`Abrir partitura ${sheet.title}`} style={{ width: '100%', minHeight: 64, display: 'flex', alignItems: 'center', gap: 12, padding: 11, textAlign: 'left', border: '1px solid var(--border)', borderRadius: 13, background: 'var(--bg-card)', color: 'var(--text-primary)', cursor: 'pointer' }}>
-                  <span aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 10, background: '#3d1517', color: '#d4af37', fontSize: 21 }}>♫</span>
-                  <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13 }}>{sheet.title}</strong><small style={{ display: 'block', marginTop: 4, color: 'var(--text-muted)' }}>{sheet.composer}</small></span>
-                  <span style={{ flexShrink: 0, color: '#722f37', fontSize: 11, fontWeight: 700 }}>{sheet.hasAudio ? 'Ouvir' : 'Link YouTube'}</span>
-                </button>
-              ))}
+            <div className="library-audio-list">
+              {audioSheets.map(sheet => {
+                const downloadState = downloadingAudios[String(sheet.id)];
+                const isDownloading = Boolean(downloadState);
+                const audioMeta = sheet.hasAudio && (sheet.audioName || sheet.audioMime || sheet.audioSize)
+                  ? formatAudioMeta(sheet)
+                  : '';
+                const subtitle = [sheet.composer, audioMeta].filter(Boolean).join(' · ');
+
+                return (
+                  <div key={sheet.id} className="library-audio-item">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSheet(sheet)}
+                      aria-label={`Abrir partitura ${sheet.title}`}
+                      className="library-audio-open"
+                    >
+                      <span aria-hidden="true" className="library-audio-badge">♫</span>
+                      <span className="library-audio-info">
+                        <strong className="library-audio-title">{sheet.title}</strong>
+                        {subtitle && <small className="library-audio-meta">{subtitle}</small>}
+                      </span>
+                    </button>
+                    {sheet.hasAudio ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadAudio(sheet)}
+                        disabled={isDownloading}
+                        aria-label={`Baixar áudio de ${sheet.title}`}
+                        aria-busy={isDownloading}
+                        title={`Baixar áudio de ${sheet.title}`}
+                        className="library-audio-download"
+                      >
+                        {isDownloading
+                          ? <LoaderCircle size={15} className="library-audio-spinner" />
+                          : <Download size={15} strokeWidth={2} />}
+                        <span>
+                          {isDownloading
+                            ? (downloadState.percent != null && downloadState.percent < 100 ? `${downloadState.percent}%` : 'Baixando…')
+                            : 'Baixar'}
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="library-audio-youtube-tag">Link YouTube</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
