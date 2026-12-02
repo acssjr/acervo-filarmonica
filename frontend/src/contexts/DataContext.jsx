@@ -120,6 +120,7 @@ export const DataProvider = ({ children }) => {
               hasAudio: !!p.has_audio,
               audioName: p.audio_name || null,
               audioMime: p.audio_mime || null,
+              audioSize: p.audio_size || null,
               youtubeUrl: p.youtube_url || null,
               apiId: p.id,
               updatedAt: p.atualizado_em

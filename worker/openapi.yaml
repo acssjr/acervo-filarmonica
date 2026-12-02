@@ -1212,6 +1212,11 @@ paths:
           in: query
           required: true
           schema: { type: string }
+        - name: download
+          in: query
+          required: false
+          description: Quando igual a 1, inclui Content-Disposition attachment para download
+          schema: { type: string, enum: ['1'] }
       responses:
         '200': { description: Metadados do áudio }
         '206': { description: Metadados da faixa parcial }
@@ -1234,6 +1239,11 @@ paths:
           in: query
           required: true
           schema: { type: string }
+        - name: download
+          in: query
+          required: false
+          description: Quando igual a 1, inclui Content-Disposition attachment para download
+          schema: { type: string, enum: ['1'] }
       responses:
         '200': { description: Áudio completo }
         '206': { description: Faixa parcial }

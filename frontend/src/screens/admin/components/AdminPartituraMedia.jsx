@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Check, FileAudio, Link, LoaderCircle, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Download, FileAudio, Link, LoaderCircle, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { API } from '@services/api';
+import { downloadSheetAudio } from '@utils/audioDownload';
 
 const accepted = '.mp3,.wav,.m4a,.ogg,.webm,audio/mpeg,audio/wav,audio/mp4,audio/ogg,audio/webm';
 const maxBytes = 80 * 1024 * 1024;
@@ -8,9 +9,22 @@ const maxBytes = 80 * 1024 * 1024;
 export default function AdminPartituraMedia({ partitura, onUpdate, showToast, onBusyChange, disabled = false }) {
   const [youtubeUrl, setYoutubeUrl] = useState(partitura.youtube_url || '');
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadPercent, setDownloadPercent] = useState(null);
+  const downloadAbortRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      downloadAbortRef.current?.abort();
+      downloadAbortRef.current = null;
+    };
+  }, []);
 
   const run = async (action, success) => {
-    if (busy || disabled) return;
+    if (busy || disabled || downloading) return;
     setBusy(true);
     onBusyChange?.(true);
     try {
@@ -22,6 +36,36 @@ export default function AdminPartituraMedia({ partitura, onUpdate, showToast, on
     } finally {
       setBusy(false);
       onBusyChange?.(false);
+    }
+  };
+
+  const handleDownloadAudio = async () => {
+    if (busy || disabled || downloading) return;
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setDownloading(true);
+    setDownloadPercent(null);
+    try {
+      await downloadSheetAudio(partitura, {
+        onProgress: ({ percent }) => {
+          if (mountedRef.current && percent != null) setDownloadPercent(percent);
+        },
+        signal: controller.signal
+      });
+      if (mountedRef.current) {
+        showToast('Download do áudio iniciado!');
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError' || !mountedRef.current) return;
+      showToast(error.message || 'Não foi possível baixar o áudio', 'error');
+    } finally {
+      if (downloadAbortRef.current === controller) {
+        downloadAbortRef.current = null;
+      }
+      if (mountedRef.current) {
+        setDownloading(false);
+        setDownloadPercent(null);
+      }
     }
   };
 
@@ -37,13 +81,14 @@ export default function AdminPartituraMedia({ partitura, onUpdate, showToast, on
   };
 
   const locked = busy || disabled;
+  const audioLocked = locked || downloading;
   const format = partitura.audio_name?.split('.').pop()?.toUpperCase();
   const size = partitura.audio_size ? `${(partitura.audio_size / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : null;
   const uploadControl = (
     <label className={`partitura-media-upload ${partitura.has_audio ? 'partitura-media-action' : 'partitura-media-empty'}`}>
       {busy ? <LoaderCircle size={18} className="partitura-editor-spinner" /> : partitura.has_audio ? <RefreshCw size={14} /> : <Upload size={22} />}
       <span>{busy ? 'Salvando…' : partitura.has_audio ? 'Trocar arquivo' : 'Adicionar áudio'}</span>
-      <input type="file" accept={accepted} onChange={onFileChange} disabled={locked} aria-label={partitura.has_audio ? 'Substituir áudio oficial' : 'Anexar áudio oficial'} />
+      <input type="file" accept={accepted} onChange={onFileChange} disabled={audioLocked} aria-label={partitura.has_audio ? 'Substituir áudio oficial' : 'Anexar áudio oficial'} />
     </label>
   );
 
@@ -63,8 +108,20 @@ export default function AdminPartituraMedia({ partitura, onUpdate, showToast, on
             </div>
           </div>
           <div className="partitura-media-actions">
-            {uploadControl}
-            <button type="button" className="partitura-media-action partitura-media-remove" disabled={locked} onClick={() => run(() => API.removePartituraAudio(partitura.id), 'Áudio removido')}><Trash2 size={14} /> Remover áudio</button>
+            <div className="partitura-media-actions-primary">
+              <button
+                type="button"
+                className="partitura-media-action partitura-media-download"
+                disabled={audioLocked}
+                onClick={handleDownloadAudio}
+                aria-busy={downloading}
+              >
+                {downloading ? <LoaderCircle size={14} className="partitura-editor-spinner" /> : <Download size={14} />}
+                <span>{downloading ? (downloadPercent != null && downloadPercent < 100 ? `Baixando ${downloadPercent}%` : 'Baixando…') : 'Baixar áudio'}</span>
+              </button>
+              {uploadControl}
+            </div>
+            <button type="button" className="partitura-media-action partitura-media-remove" disabled={audioLocked} onClick={() => run(() => API.removePartituraAudio(partitura.id), 'Áudio removido')}><Trash2 size={14} /> Remover áudio</button>
           </div>
         </>
       ) : uploadControl}

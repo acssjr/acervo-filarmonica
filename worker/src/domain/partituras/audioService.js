@@ -1,6 +1,7 @@
 import { errorResponse, getJwtSecret, jsonResponse } from '../../infrastructure/response/helpers.js';
 import { deleteBestEffort } from '../../infrastructure/storage/storageOperations.js';
 import { getCorsHeaders } from '../../infrastructure/security/cors.js';
+import { sanitizeHeaderFilename } from '../../infrastructure/validation/validators.js';
 
 export const MAX_AUDIO_SIZE = 80 * 1024 * 1024;
 const FORMATS = {
@@ -10,6 +11,27 @@ const FORMATS = {
   ogg: { mime: 'audio/ogg', types: ['audio/ogg'] },
   webm: { mime: 'audio/webm', types: ['audio/webm'] },
 };
+const MIME_EXTENSIONS = Object.fromEntries(
+  Object.entries(FORMATS).flatMap(([ext, { types }]) => types.map(type => [type, ext]))
+);
+
+export function buildAudioDownloadFilename(sheet) {
+  const rawName = typeof sheet?.audio_name === 'string' ? sheet.audio_name.trim() : '';
+  const nameExt = rawName.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() || '';
+  const mimeExt = MIME_EXTENSIONS[String(sheet?.audio_mime || '').toLowerCase()] || '';
+  const ext = FORMATS[nameExt] ? nameExt : (mimeExt || 'mp3');
+
+  const title = typeof sheet?.titulo === 'string' ? sheet.titulo.trim() : '';
+  const nameBase = rawName.replace(/\.[^.]+$/, '').trim();
+  const base = title || nameBase || 'audio';
+  const safeBase = sanitizeHeaderFilename(base, 'audio')
+    .replace(/[<>:|?*]/g, '_')
+    .replace(/\s+/g, ' ')
+    .slice(0, 170)
+    .replace(/\.+$/, '')
+    .trim() || 'audio';
+  return `${safeBase}.${ext}`;
+}
 
 export function normalizeYoutubeUrl(value) {
   if (value == null || String(value).trim() === '') return null;
@@ -41,7 +63,7 @@ export async function validateAudio(file) {
 }
 
 async function activeSheet(env, id) {
-  return env.DB.prepare('SELECT id, audio_key, audio_mime, audio_name, audio_size, youtube_url FROM partituras WHERE id = ? AND ativo = 1').bind(id).first();
+  return env.DB.prepare('SELECT id, titulo, audio_key, audio_mime, audio_name, audio_size, youtube_url FROM partituras WHERE id = ? AND ativo = 1').bind(id).first();
 }
 
 export async function uploadAudio(id, request, env) {
@@ -135,9 +157,19 @@ export async function streamAudio(id, request, env) {
   }
   const size = sheet.audio_size;
   const range = parseAudioRange(request.headers.get('Range'), size);
+  const isDownload = url.searchParams.get('download') === '1';
   const common = { ...getCorsHeaders(request, env), 'Accept-Ranges': 'bytes', 'Content-Type': sheet.audio_mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
   if (range === false) return new Response(null, { status: 416, headers: { ...common, 'Content-Range': `bytes */${size}` } });
-  const headers = { ...common, 'Content-Length': String(range ? range.length : size), ...(range ? { 'Content-Range': `bytes ${range.start}-${range.end}/${size}` } : {}) };
+  const downloadHeaders = isDownload ? {
+    'Content-Disposition': `attachment; filename="${buildAudioDownloadFilename(sheet)}"`,
+    'Access-Control-Expose-Headers': 'Content-Disposition'
+  } : {};
+  const headers = {
+    ...common,
+    ...downloadHeaders,
+    'Content-Length': String(range ? range.length : size),
+    ...(range ? { 'Content-Range': `bytes ${range.start}-${range.end}/${size}` } : {})
+  };
   if (request.method === 'HEAD') {
     const object = await env.BUCKET.head(sheet.audio_key);
     if (!object) return errorResponse('Arquivo de áudio indisponível', 404, request);

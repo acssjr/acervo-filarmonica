@@ -196,6 +196,7 @@ const AdminPartituras = () => {
       hasAudio: patch.has_audio ?? item.hasAudio,
       audioName: patch.audio_name ?? (patch.has_audio === false ? null : item.audioName),
       audioMime: patch.audio_mime ?? (patch.has_audio === false ? null : item.audioMime),
+      audioSize: patch.audio_size ?? (patch.has_audio === false ? null : item.audioSize),
       youtubeUrl: patch.youtube_url !== undefined ? patch.youtube_url : item.youtubeUrl
     } : item));
   };

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, SELF } from 'cloudflare:test';
-import { getAudioAccess, normalizeYoutubeUrl, parseAudioRange, streamAudio, uploadAudio, validateAudio } from '../src/domain/partituras/audioService.js';
+import { buildAudioDownloadFilename, getAudioAccess, normalizeYoutubeUrl, parseAudioRange, streamAudio, uploadAudio, validateAudio } from '../src/domain/partituras/audioService.js';
 import { getPartitura, getPartituraDeleteKeys } from '../src/domain/partituras/partituraService.js';
 
 const mp3 = () => new File([new Uint8Array([0x49, 0x44, 0x33, 0, 0, 0])], 'oficial.mp3', { type: 'audio/mpeg' });
-const sheet = { id: 7, audio_key: 'audios/7/one.mp3', audio_mime: 'audio/mpeg', audio_name: 'oficial.mp3', audio_size: 6, youtube_url: null };
+const sheet = { id: 7, titulo: 'Dobrado 220', audio_key: 'audios/7/one.mp3', audio_mime: 'audio/mpeg', audio_name: 'oficial.mp3', audio_size: 6, youtube_url: null };
 const db = (current = sheet, run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })) => ({ prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(current), run })) })) });
 
 describe('áudio oficial da partitura', () => {
@@ -58,8 +58,30 @@ describe('áudio oficial da partitura', () => {
     const response = await streamAudio('7', new Request(url, { headers: { Range: 'bytes=1-3' } }), testEnv);
     expect(response.status).toBe(206);
     expect(response.headers.get('Content-Range')).toBe('bytes 1-3/6');
+    expect(response.headers.get('Content-Disposition')).toBeNull();
     expect(bucket.get).toHaveBeenCalledWith(sheet.audio_key, { range: { offset: 1, length: 3 } });
     const invalid = await streamAudio('7', new Request(url.replace('sig=', 'sig=x')), testEnv);
+    expect(invalid.status).toBe(403);
+  });
+
+  it('envia Content-Disposition attachment quando download=1 e monta nome sanitizado', async () => {
+    expect(buildAudioDownloadFilename({ titulo: 'Dobrado: N° 7 / Oficial', audio_name: 'gravacao.wav', audio_mime: 'audio/wav' })).toBe('Dobrado_ N° 7 _ Oficial.wav');
+    expect(buildAudioDownloadFilename({ titulo: '', audio_name: 'faixa_teste.m4a', audio_mime: 'audio/mp4' })).toBe('faixa_teste.m4a');
+    expect(buildAudioDownloadFilename({ titulo: 'Marcha', audio_name: null, audio_mime: 'audio/ogg' })).toBe('Marcha.ogg');
+
+    const bucket = { get: vi.fn().mockResolvedValue({ body: new Response('abcdef').body }) };
+    const testEnv = { DB: db(), BUCKET: bucket, JWT_SECRET: 'test-secret' };
+    const access = await getAudioAccess('7', new Request('https://test.local/api/partituras/7/audio/access'), testEnv);
+    const { url } = await access.json() as { url: string };
+    const downloadUrl = new URL(url);
+    downloadUrl.searchParams.set('download', '1');
+
+    const response = await streamAudio('7', new Request(downloadUrl.toString()), testEnv);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="Dobrado 220.mp3"');
+    expect(response.headers.get('Access-Control-Expose-Headers')).toBe('Content-Disposition');
+
+    const invalid = await streamAudio('7', new Request(downloadUrl.toString().replace('sig=', 'sig=x')), testEnv);
     expect(invalid.status).toBe(403);
   });
 
